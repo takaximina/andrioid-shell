@@ -1,0 +1,49 @@
+name: Build Android Shell APK
+
+# 将 android-shell/ 作为独立仓库推送到 GitHub 即可触发云端构建，
+# 本地无需 Android SDK / JDK / Gradle / 代理。
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tool_server_url:
+        description: '后端服务地址（写入 BuildConfig.TOOL_SERVER_URL）'
+        required: false
+        default: 'http://10.0.2.2:8080'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 compileSdk 35 与 build-tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: 配置 Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 构建 Debug APK
+        env:
+          TOOL_SERVER_URL: ${{ inputs.tool_server_url || vars.TOOL_SERVER_URL || 'http://10.0.2.2:8080' }}
+        run: ./gradlew assembleDebug --no-daemon -PTOOL_SERVER_URL="$TOOL_SERVER_URL"
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolshell-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
